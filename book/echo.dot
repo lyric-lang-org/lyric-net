@@ -1,0 +1,11 @@
+digraph echo {
+ graph [bgcolor="white", ranksep=.45, nodesep=.45];
+ node [shape=box, fontsize=16]; edge [fontsize=14];
+ Server -> Connection [label="clients", penwidth=2];
+ Server -> Connection [label="retiring", style=dashed];
+ Server -> Socket [label="listener", dir=both, arrowtail=odiamond, arrowhead=onormal];
+ Connection -> Socket [label="socket", dir=both, arrowtail=odiamond, arrowhead=onormal];
+ WaitSet -> Socket [label="open descriptors",style=dotted];
+ WaitSet -> NetWait [label="scratch",penwidth=2,arrowhead=onormal];
+ {rank=same; WaitSet; Connection}
+}
