@@ -1,4 +1,3 @@
-import net.common
 import net
 
 extern "C" func exit(code: i32)

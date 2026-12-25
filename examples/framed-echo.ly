@@ -1,4 +1,3 @@
-import net.common
 import net
 alias std.relations as relations
 relation relations.DoublyLinkedList<Server:clients, Connection:owner> owns

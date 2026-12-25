@@ -30,10 +30,10 @@ once. Build a Lyric client that checks the Chapter 1 server's binary echo.
 
 ## Decide what each open socket can do
 
-Start with Chapter 1. In `net/common/socket.ly` declare `SocketRole` in package
+Start with Chapter 1. In `net/socket.ly` declare `SocketRole` in package
 `net`. Give Socket a private `role` field. Have its adoption constructor take
 both a configured descriptor and an initial role. Only the library adopts
-raw descriptors. Add two public declarations:
+raw descriptors. Add two public operations:
 
 - `connect_local(port: u16) -> Result<Socket>` starts an attempt. Reject zero
   with InvalidArgument. Even an immediately successful start returns a socket
@@ -49,9 +49,9 @@ free transfer check into a private method. Check for closure first, require
 Connected or return FailedPrecondition, then check the buffer suffix. A valid
 descriptor alone no longer answers the question.
 
-Use `pub value class Socket` for the contribution containing the private
-method. We tried `class Socket` and got LYC302. Even a contribution adding no
-fields must agree with the original class about its lifetime.
+Put the private method directly inside `pub value class Socket` beside the
+transfer methods. It needs both the descriptor and the role. Callers should
+never have to supply either fact.
 
 ## Start once
 
@@ -104,7 +104,7 @@ the client's external behavior instead.
 
 ## Give the server a customer
 
-Write `examples/framed-client.ly` with the same imports as the server. Read
+Write `examples/framed-client.ly` with `import net`, just like the server. Read
 one decimal port line from `std.io.open_file("/dev/stdin")` before starting
 network work. This worked with a pipe on macOS. Read one byte at a time into
 a one-byte array. Require one to five digits, a value from 1 through 65535

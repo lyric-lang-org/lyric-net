@@ -47,16 +47,14 @@ That's why the length belongs in the example, not in the library.
 
 ## Make a socket safe to hold
 
-Put the public types and contracts in `net/common/socket.ly` and
-`net/common/wait.ly`, package `net`. Keep Common independent of the
-implementation. In `net/socket.ly` and `net/wait.ly`, write `import common`
-and supply the matching bodies in the same package. Match parameter names
-and access modes too.
+Put `net/socket.ly` and `net/wait.ly` in `package net`. These are two files
+in one module. Keep each operation's contract beside its body. The files
+already see each other's declarations; neither needs an import. A Common
+module would help if two independent modules needed the same contracts.
+Here it would just give every customer a second import.
 
-Why not `import net.common` there? The library starts at `net/`, so that
-would look for `net/net/common`. Only the example has a binding named `net`.
-It uses `import net.common` for declarations and `import net` to bring in
-the implementations. Keep foreign calls out of the example.
+In the example, write `import net`. The build command binds that name to
+`net/`, so the compiler loads both files. Keep foreign calls out of the server.
 
 Start in `native/socket.c`. Create an IPv4 TCP listener bound to 127.0.0.1,
 port zero. Listen and use `getsockname` and `ntohs` to discover the assigned
@@ -78,7 +76,7 @@ Wrap each successful acquisition exactly once. Expose these contracts:
   Report failure but never retry that number. It could already refer to a
   different connection. The final hook invokes the same method and explicitly
   discards its status. There's no caller left to handle it. Define the whole
-  `final func finish(self)` inside the class in Common. Its body can use
+  `final func finish(self)` inside Socket. Its body can use
   `let _ = self.close()`. Don't split the final hook like an ordinary method.
 
 Bill pointed out the advantage of counting here: a library can't predict all
@@ -118,8 +116,10 @@ buffers, not arbitrary arrays of integers. Rather than invent a byte encoding,
 allocate an opaque NetWait with capacity, used count and room for that many
 entries. Check allocation size before multiplying. Free it in the WaitSet
 finalizer without closing any descriptors. Keep the hook inside the class:
-call `self.release()` there, declare `func release(self)` in the same class
-and implement that ordinary method in `net/wait.ly` for the native free.
+call `self.release()` there. Define `private ffi func release(self)` on
+WaitSet to call `lyric_net_wait_free(self.state)`. Stable rejected both
+orders of `ffi` and `final`. Keeping the helper private also prevents other
+code in the package from freeing the buffer through that method.
 
 An ordinary WaitSet has one owner. Trying to return `Result<WaitSet>` failed
 with LYC306: an enum payload can't hold that ordinary handle. Keep the owner.
@@ -127,9 +127,9 @@ Return `WaitSet?` from `make_wait_set(limit: i32, var status: Status)`, with
 null and InvalidArgument for nonpositive capacity or ResourceExhausted for
 allocation failure. On success set OK and return a fully initialized object.
 
-Declare `extern "C" opaque NetWait` in Common. Give WaitSet a package-visible
-`state: ptr<NetWait>` field. Declare `watch` on Socket in Common and implement
-it in `net/wait.ly`. As a Socket method it can read its private descriptor;
+Declare `extern "C" opaque NetWait` in `net/wait.ly`. Give WaitSet a
+package-visible `state: ptr<NetWait>` field. Put `watch` inside Socket in
+`net/socket.ly`. As a Socket method it can read its private descriptor;
 as part of package `net` it can pass `batch.state` to the native adapter.
 The application needs neither number nor pointer.
 
@@ -199,7 +199,7 @@ wait buffer release. The public checks below don't measure that.
 
 ## Exercises
 
-1. Build the two native adapters, Common declarations and Lyric implementations
+1. Build the two native adapters and the two files of the `net` module described
    above. Build the example as a separate customer. Explain why a slot cannot
    identify a client across resets and why retiring a peer closes its socket.
 2. Run both required, retained checks. There are no chapter-only checks.
