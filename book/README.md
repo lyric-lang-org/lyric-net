@@ -7,6 +7,10 @@ to [Take it for a Spin](01-stalled-client.md#take-it-for-a-spin).
 [2. Make the connection](02-make-the-connection.md) adds an outbound client.
 [Run both Lyric programs together](02-make-the-connection.md#take-it-for-a-spin).
 
+[3. Don't restart the clock](03-deadline.md) gives the whole exchange one deadline.
+[Try a slow reply](03-deadline.md#take-it-for-a-spin). The deadline is a local
+value with no new stored relationships.
+
 ## Read the pictures
 
 Follow the arrow from the holder. Heavy solid lines own; thin dashed lines
@@ -20,8 +24,8 @@ Dotted arrows require the target to remain valid. The figure sources list each r
 ## Build it yourself
 
 Start in an isolated workspace with the chapter, figure, launcher, read-only
-Python graders and toolchain. For Chapter 2, start with the accepted Chapter 1
-sources, not the working tree containing Chapter 2 changes. Exclude solutions
+Python graders and toolchain. For each later chapter start with the accepted
+preceding sources (the single-module Chapter 2 for Chapter 3). Exclude solutions
 for the chapter under construction, experiments and private repair notes. Agents use spec-execution and Lyric coding guidance when available.
 Read the current Lyric cheat sheet before coding. Ask about conflicting
 requirements or missing tools rather than guessing or widening access.

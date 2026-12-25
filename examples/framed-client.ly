@@ -30,10 +30,10 @@ func read_port() -> Result<u16> {
     return Result<u16>.Err(Status.error(StatusCode.InvalidArgument, "Invalid port"))
 }
 
-func wait_once(peer: net.Socket, batch: net.WaitSet, writing: bool) -> Status {
+func wait_once(peer: net.Socket, batch: net.WaitSet, const deadline: net.Deadline, writing: bool) -> Status {
     batch.reset()
     let slot = peer.watch(batch, writing)?
-    let active = batch.wait(2000)?
+    let active = batch.wait_until(deadline)?
     if !active {
         return Status.error(StatusCode.DeadlineExceeded, "Socket timed out")
     }
@@ -44,11 +44,11 @@ func wait_once(peer: net.Socket, batch: net.WaitSet, writing: bool) -> Status {
     return Status.ok()
 }
 
-func exchange(peer: net.Socket, batch: net.WaitSet) -> Status {
+func exchange(peer: net.Socket, batch: net.WaitSet, const deadline: net.Deadline) -> Status {
     do {
         let connected = peer.finish_connect()?
     } while !connected {
-        let waited = wait_once(peer, batch, true)
+        let waited = wait_once(peer, batch, deadline, true)
         if !waited.is_ok() {
             return copy waited
         }
@@ -59,7 +59,7 @@ func exchange(peer: net.Socket, batch: net.WaitSet) -> Status {
     for writing in [true, false] {
         var offset = 0u64
         while offset < len(request) {
-            let waited = wait_once(peer, batch, writing)
+            let waited = wait_once(peer, batch, deadline, writing)
             if !waited.is_ok() {
                 return copy waited
             }
@@ -81,6 +81,11 @@ func exchange(peer: net.Socket, batch: net.WaitSet) -> Status {
             }
         }
     }
+    // A final transfer can finish after the last readiness check.
+    let remaining = deadline.remaining_ms()?
+    if remaining == 0 {
+        return Status.error(StatusCode.DeadlineExceeded, "Socket timed out")
+    }
     if reply != request {
         return Status.error(StatusCode.DataLoss, "Wrong echo")
     }
@@ -89,6 +94,7 @@ func exchange(peer: net.Socket, batch: net.WaitSet) -> Status {
 
 func run() -> Status {
     let port = read_port()?
+    let deadline = net.deadline_after(2000)?
     let peer = net.connect_local(port)?
     var status = Status.ok()
     let batch = net.make_wait_set(1, status)
@@ -96,7 +102,7 @@ func run() -> Status {
         let _ = peer.close()
         return copy status
     }
-    let outcome = exchange(peer, batch!)
+    let outcome = exchange(peer, batch!, deadline)
     batch!.destroy()
     let closed = peer.close()
     if !outcome.is_ok() {

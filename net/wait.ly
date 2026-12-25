@@ -43,6 +43,22 @@ pub class WaitSet {
         return Result<bool>.Ok(count > 0)
     }
 
+    // Use existing registrations. Inspect slots only on true: a late wakeup
+    // can leave readiness bits set even when expiration wins. Clock and
+    // poll failures are errors. If a relative wait ends early, wait again
+    // against the same instant rather than starting a fresh interval.
+    pub func wait_until(self, const deadline: Deadline) -> Result<bool> {
+        var remaining = deadline.remaining_ms()?
+        while remaining > 0 {
+            let active = self.wait(remaining)?
+            remaining = deadline.remaining_ms()?
+            if active {
+                return Result<bool>.Ok(remaining > 0)
+            }
+        }
+        return Result<bool>.Ok(false)
+    }
+
     // Includes hangup and error: attempt I/O to distinguish them.
     pub ffi func ready(self, slot: i32) -> Result<bool> {
         let result = lyric_net_ready(self.state, slot)

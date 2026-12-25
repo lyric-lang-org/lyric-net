@@ -2,6 +2,19 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <errno.h>
+#include <time.h>
+
+// Only differences on this clock are meaningful. Negative means failure.
+int64_t lyric_net_monotonic_ns(void) {
+    struct timespec now;
+    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) {
+        return -1;
+    }
+    if (now.tv_sec < 0 || now.tv_sec > (INT64_MAX - now.tv_nsec) / 1000000000) {
+        return -1;
+    }
+    return now.tv_sec * INT64_C(1000000000) + now.tv_nsec;
+}
 
 // Scratch for a single caller. Never owns or closes a socket.
 typedef struct {
