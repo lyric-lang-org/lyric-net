@@ -1,0 +1,5 @@
+digraph connect {
+ graph [bgcolor="white", rankdir=LR];
+ node [shape=box, fontsize=16]; edge [fontsize=14];
+ Socket -> SocketRole [label="role", dir=both, arrowtail=odiamond, arrowhead=onormal];
+}

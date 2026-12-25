@@ -12,7 +12,48 @@ pub ffi func listen_local() -> Result<Socket> {
         return Result<Socket>.Err(Status.error(StatusCode.Unavailable,
             f"Cannot open loopback listener (errno {error_number})"))
     }
-    return Result<Socket>.Ok(Socket(fd as i32))
+    return Result<Socket>.Ok(Socket(fd as i32, SocketRole.Listening))
+}
+
+extern "C" func lyric_net_connect_local(port: u16) -> i64
+extern "C" func lyric_net_finish_connect(fd: i32) -> i32
+
+pub ffi func connect_local(port: u16) -> Result<Socket> {
+    if port == 0 {
+        return Result<Socket>.Err(Status.error(StatusCode.InvalidArgument, "Expected a nonzero port"))
+    }
+    let fd = lyric_net_connect_local(port)
+    if fd < 0 {
+        let error_number = -fd - 1
+        return Result<Socket>.Err(Status.error(StatusCode.Unavailable,
+            f"Cannot connect to loopback port {port} (errno {error_number})"))
+    }
+    return Result<Socket>.Ok(Socket(fd as i32, SocketRole.Connecting))
+}
+
+pub ffi func Socket.finish_connect(self) -> Result<bool> {
+    if self.descriptor < 0 {
+        return Result<bool>.Err(Status.error(StatusCode.FailedPrecondition, "Socket is closed"))
+    }
+    if self.role == SocketRole.Listening {
+        return Result<bool>.Err(Status.error(StatusCode.FailedPrecondition, "Cannot connect a listener"))
+    }
+    if self.role == SocketRole.Connected {
+        return Result<bool>.Ok(true)
+    }
+    let result = lyric_net_finish_connect(self.descriptor)
+    if result < 0 {
+        // SO_ERROR was consumed. No alias should test the cleared error again.
+        let error_number = -result
+        let _ = self.close()
+        return Result<bool>.Err(Status.error(StatusCode.Unavailable,
+            f"Loopback connection failed (errno {error_number})"))
+    }
+    if result == 0 {
+        return Result<bool>.Ok(false)
+    }
+    self.role = SocketRole.Connected
+    return Result<bool>.Ok(true)
 }
 
 pub ffi func Socket.close(self) -> Status {
@@ -48,6 +89,9 @@ pub ffi func Socket.accept(self) -> Result<Socket?> {
     if self.descriptor < 0 {
         return Result<Socket?>.Err(Status.error(StatusCode.FailedPrecondition, "Socket is closed"))
     }
+    if self.role != SocketRole.Listening {
+        return Result<Socket?>.Err(Status.error(StatusCode.FailedPrecondition, "Not a listener"))
+    }
     let fd = lyric_net_accept(self.descriptor)
     if fd == -1 {
         return Result<Socket?>.Ok(null)
@@ -57,20 +101,25 @@ pub ffi func Socket.accept(self) -> Result<Socket?> {
         return Result<Socket?>.Err(Status.error(StatusCode.Unavailable,
             f"Cannot accept connection (errno {error_number})"))
     }
-    return Result<Socket?>.Ok(Socket(fd as i32))
+    return Result<Socket?>.Ok(Socket(fd as i32, SocketRole.Connected))
 }
 
 extern "C" func lyric_net_receive(fd: i32, bytes: ref [u8], offset: u64) -> i64
 extern "C" func lyric_net_send(fd: i32, bytes: [u8], offset: u64) -> i64
 
-func check_transfer(fd: i32, length: u64, offset: u64) -> Status {
-    if fd < 0 {
-        return Status.error(StatusCode.FailedPrecondition, "Socket is closed")
+pub value class Socket {
+    private func check_transfer(self, length: u64, offset: u64) -> Status {
+        if self.descriptor < 0 {
+            return Status.error(StatusCode.FailedPrecondition, "Socket is closed")
+        }
+        if self.role != SocketRole.Connected {
+            return Status.error(StatusCode.FailedPrecondition, "Transfer requires a connected socket")
+        }
+        if offset >= length {
+            return Status.error(StatusCode.InvalidArgument, "Transfer requires a nonempty buffer suffix")
+        }
+        return Status.ok()
     }
-    if offset >= length {
-        return Status.error(StatusCode.InvalidArgument, "Transfer requires a nonempty buffer suffix")
-    }
-    return Status.ok()
 }
 
 // Native send converts a zero count to an error. Only receive can return zero.
@@ -90,7 +139,7 @@ func transfer_result(count: i64) -> Result<Transfer> {
 }
 
 pub ffi func Socket.receive(self, var bytes: [u8], offset: u64) -> Result<Transfer> {
-    let status = check_transfer(self.descriptor, len(bytes), offset)
+    let status = self.check_transfer(len(bytes), offset)
     if !status.is_ok() {
         return Result<Transfer>.Err(status)
     }
@@ -99,7 +148,7 @@ pub ffi func Socket.receive(self, var bytes: [u8], offset: u64) -> Result<Transf
 }
 
 pub ffi func Socket.send(self, const bytes: [u8], offset: u64) -> Result<Transfer> {
-    let status = check_transfer(self.descriptor, len(bytes), offset)
+    let status = self.check_transfer(len(bytes), offset)
     if !status.is_ok() {
         return Result<Transfer>.Err(status)
     }

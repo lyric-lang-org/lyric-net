@@ -4,6 +4,9 @@
 library and a framed echo server. To try an existing build from source, jump
 to [Take it for a Spin](01-stalled-client.md#take-it-for-a-spin).
 
+[2. Make the connection](02-make-the-connection.md) adds an outbound client.
+[Run both Lyric programs together](02-make-the-connection.md#take-it-for-a-spin).
+
 ## Read the pictures
 
 Follow the arrow from the holder. Heavy solid lines own; thin dashed lines
@@ -11,14 +14,15 @@ refer without owning. A hollow head means one slot, not necessarily occupied;
 a filled head means many. For example, a fictional shelf could own many books
 and point weakly to one current choice. Draw that as a heavy filled arrow and
 a dashed hollow arrow. A hollow diamond at the tail marks a stored value.
-Dotted arrows require the target to remain valid. [The figure source](echo.dot)
-lists the six relationships once each, not once per direction.
+Dotted arrows require the target to remain valid. The figure sources list each relationship once, not once per direction:
+[six in Chapter 1](echo.dot), [one in Chapter 2](connect.dot).
 
 ## Build it yourself
 
 Start in an isolated workspace with the chapter, figure, launcher, read-only
-Python graders and toolchain, not an earlier solution, experiment or repair
-notes. Agents use spec-execution and Lyric coding guidance when available.
+Python graders and toolchain. For Chapter 2, start with the accepted Chapter 1
+sources, not the working tree containing Chapter 2 changes. Exclude solutions
+for the chapter under construction, experiments and private repair notes. Agents use spec-execution and Lyric coding guidance when available.
 Read the current Lyric cheat sheet before coding. Ask about conflicting
 requirements or missing tools rather than guessing or widening access.
 
