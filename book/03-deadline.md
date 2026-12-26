@@ -1,4 +1,4 @@
-# 3. Don't restart the clock
+# 3. Deadlines belong to operations
 
 ```text
 Deadline (struct)
@@ -27,6 +27,9 @@ Set one expiration before connecting. Charge connection setup, sending and
 receiving to that same budget. Convert the remaining time to a relative
 wait just before calling `poll`. Check the clock again before accepting
 readiness or a complete reply. Keep the server's relative waits intact.
+
+A connection can last for days. When the work is sending a message, give
+that send its own deadline. Don't charge it for the silence between messages.
 
 ## Read a clock, not a calendar
 
@@ -89,12 +92,62 @@ the reply. A transfer may finish late even after a timely wakeup. Both an
 expired wait and an expired final check report `DeadlineExceeded` with
 `Socket timed out`. Return through normal cleanup. Don't change the server.
 
+## One connection, many messages
+
+Suppose you leave a conversation open overnight. In the morning you send a
+message. Should it time out because the connection is eight hours old? Should
+it be allowed eight hours to send? Neither. Choose the work first, then start
+its clock. For the first client that work was a round trip. Here it's one send.
+
+Build `examples/messages.ly` as a separate customer of `net`. No library or
+server changes. This example uses a four-byte big-endian payload length so a
+single frame can exceed the socket buffers. Don't send it to our two-byte echo
+server. The Python grader plays the other end.
+
+Open `/dev/stdin` once. Lend the file to the decimal port reader; consume just
+through the newline, leaving the pipe open. Use a separate two-second budget
+for loopback connection setup and confirmation, then reuse that connected
+socket and one single-slot wait set. Read single-byte commands without a timer.
+This blocking control pipe is for a dedicated sender, not a multi-client loop.
+
+* `A` and `B` prepare a three-byte payload: the command byte, zero and `ff`
+  (hex). For example, `A` produces `00 00 00 03 41 00 ff` on TCP.
+* `L` prepares 16 MiB of zeros. Start with `01 00 00 00` and resize to
+  16,777,220 bytes including the header. Prepare the frame before timing the
+  send. This deliberately large fixture isn't a recommended buffer policy.
+* `Q` ends normal input. It sends nothing.
+
+Have `send_message` borrow the prepared frame. Let a fallible helper create
+**one** 1,000 ms deadline and start at offset zero. Before each send, reset the
+wait set, register for writing, wait until that same deadline and check the
+slot only on success. Advance by actual progress. Retry changes neither the
+offset nor the deadline. Reject an unexpected end. Check expiration again
+after the last byte. Success means the local TCP stack accepted the whole
+frame in time as observed by the sender. It says nothing about remote reading,
+processing or durable storage.
+
+Why a helper? It can use `?` freely. The outer `send_message` must see every
+failure, close the shared socket **before returning**, and preserve the original
+error. If the receiver is still expecting payload, the next header would look
+like more payload. Closing prevents that mistake. It cannot retract bytes;
+even a complete frame might have arrived before a late final clock check.
+Don't infer that a retry is safe.
+
+Use `std.io.write_once(1, line)` and check the count so a pipe reader sees the
+status without waiting for process exit. Print `Sent` after each success.
+On send timeout print `Send timed out`, then wait for `Q` on the control pipe,
+never writing to TCP again. This pause lets an observer distinguish explicit
+closure from OS cleanup at exit. Destroy the wait set, close the socket
+(idempotent) and input, and return from resource-owning functions before
+exiting. Normal completion exits 0; failure exits 1. Don't report unrelated
+errors as timeouts.
+
 ## Exercises
 
 1. Build the clock adapter, deadline, wait method and client. Trace the single
    creation site through all three phases. Loopback usually connects quickly;
    the slow-reply test alone can't tell if you reset the clock at connection.
-2. Run all four retained checks. `NET-DEADLINE` takes a client executable.
+2. Run all five retained checks. `NET-DEADLINE` takes a client executable.
    Its Python listener verifies the Chapter 2 request `00 03 41 00 ff` and
    echoes one byte at a time, keeping the connection open. At 300 ms gaps
    the client must stay for all five sends, exit 0 and print `Echo matched`.
@@ -103,6 +156,19 @@ expired wait and an expired final check report `DeadlineExceeded` with
    with one newline and empty stderr. A Python watchdog failure isn't a pass.
    The tolerance allows scheduling delay on a lightly loaded Mac; it isn't
    the API's definition of two seconds. Chapters 1 and 2 give the other checks.
+
+3. Build the persistent sender above. `NET-MESSAGES` takes its executable.
+   Its listener requests a 32 KiB receive buffer. On one connection it checks
+   the exact A frame, waits 1.5 seconds after `Sent`, then checks B. Each frame
+   and each status gets three seconds separately. For L it stops reading until
+   `Send timed out` arrives, 0.85 to 3 seconds after the command. These are
+   observer tolerances, not the send budget. It requires the exact large header
+   within three seconds, then a nonempty, strictly partial zero payload and EOF
+   within eight seconds while the child is still running. Only then does it send
+   Q and require exit 1 within three seconds. Status lines are newline-terminated
+   stdout, no extra output or stderr. A sender that reported timeout but kept
+   the socket open failed while the grader waited for EOF. If a host buffers
+   the entire frame, this fixture hasn't demonstrated a stalled send.
 
 From the project root use Bash on macOS with Python 3, C command-line tools,
 loopback, a pseudo-terminal and `lyric` on PATH or `LYRIC` set to its absolute
@@ -117,6 +183,9 @@ path with the deployed library beside it. No external service or credentials.
     "${LYRIC:-lyric}" "$PWD/examples/framed-$name.ly" --bind "$PWD/examples" net "$PWD/net" \
       --c-source "$PWD/native/socket.c" --c-source "$PWD/native/wait.c" -o "$d/$name"
   done
+  "${LYRIC:-lyric}" "$PWD/examples/messages.ly" --bind "$PWD/examples" net "$PWD/net" \
+    --c-source "$PWD/native/socket.c" --c-source "$PWD/native/wait.c" -o "$d/messages"
+  python3 -B graders/messages.py "$d/messages"
   python3 -B graders/deadline.py "$d/client"
   python3 -B graders/client.py "$d/client"
   python3 -B book/launch.py "$d/echo" graders/progress.py graders/framing.py
@@ -125,6 +194,7 @@ path with the deployed library beside it. No external service or credentials.
 
 Expect exit zero, empty stderr and exactly these newline-terminated lines:
 
+    NET-MESSAGES passed
     NET-DEADLINE passed
     NET-CLIENT passed
     NET-PROGRESS passed

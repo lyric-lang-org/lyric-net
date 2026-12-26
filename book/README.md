@@ -7,7 +7,8 @@ to [Take it for a Spin](01-stalled-client.md#take-it-for-a-spin).
 [2. Make the connection](02-make-the-connection.md) adds an outbound client.
 [Run both Lyric programs together](02-make-the-connection.md#take-it-for-a-spin).
 
-[3. Don't restart the clock](03-deadline.md) gives the whole exchange one deadline.
+[3. Deadlines belong to operations](03-deadline.md) gives a short exchange one
+budget and each send on a persistent connection its own.
 [Try a slow reply](03-deadline.md#take-it-for-a-spin). The deadline is a local
 value with no new stored relationships.
 
