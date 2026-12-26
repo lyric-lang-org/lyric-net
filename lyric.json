@@ -1,0 +1,7 @@
+{
+  "source": "net",
+  "c_sources": [
+    "native/socket.c",
+    "native/wait.c"
+  ]
+}
