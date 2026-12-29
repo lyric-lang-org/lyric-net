@@ -14,6 +14,14 @@ ffi func clock_ns() -> Result<i64> {
 pub struct Deadline {
     expires_ns: i64
 
+    // Choose an existing instant without sampling the clock or rounding.
+    pub func earlier(const self: Deadline, const other: Deadline) -> Deadline {
+        if self.expires_ns <= other.expires_ns {
+            return copy self
+        }
+        return copy other
+    }
+
     // Zero means expired. A failed clock read is an error, not expiration.
     // Round a positive fraction up for poll, not down to zero.
     pub func remaining_ms(const self: Deadline) -> Result<i32> {

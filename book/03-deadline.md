@@ -64,6 +64,25 @@ arithmetic. One nanosecond still buys a one-millisecond poll. Subtracting
 one before division avoids overflow from adding 999,999. Limit the result
 to 2,147,483,647 before narrowing. Round only the wait, never the deadline.
 
+What if a server is waiting for several clients? When all connection slots
+are occupied by silent callers, no socket has to wake us. We must wake up
+when the first unfinished handshake expires. Give `Deadline` this method:
+
+```lyric
+pub func earlier(const self: Deadline, const other: Deadline) -> Deadline
+```
+
+Compare the stored `expires_ns` values directly. Return a copy of `self`
+if it expires first or they tie; otherwise return a copy of `other`. No
+clock read is needed. Start with the caller's deadline and repeat
+`wake = wake.earlier(expiry)` for each unfinished handshake. A quiet client
+that already completed its handshake has no such deadline.
+
+Why not compare `remaining_ms()`? Two separate readings sample different
+instants. Even with the clock frozen, one nanosecond and two nanoseconds
+both round up to one millisecond. Choose the instant first, then round the
+wait. On waking, check which operations actually expired.
+
 In `net/wait.ly` add this method to `WaitSet`:
 
 ```lyric
@@ -147,7 +166,16 @@ errors as timeouts.
 1. Build the clock adapter, deadline, wait method and client. Trace the single
    creation site through all three phases. Loopback usually connects quickly;
    the slow-reply test alone can't tell if you reset the clock at connection.
-2. Run all five retained checks. `NET-DEADLINE` takes a client executable.
+2. Run all six retained checks. `NET-EARLIER` compiles `net/time.ly` with
+   a controlled clock instead of the native clock adapter. Create one-millisecond
+   deadlines A and B starting at 0 and 1 nanoseconds respectively. Choose the
+   earlier deadline in both argument orders. At exactly 1,000,000 nanoseconds,
+   report remaining milliseconds for both results, then A and B. Require exit
+   zero, empty stderr and four newline-terminated stdout lines: `0`, `0`, `0`,
+   `1`. Comparing whole milliseconds instead produced `0`, `1`, `0`, `1`:
+   reversing the arguments exposed a false tie.
+
+   `NET-DEADLINE` takes a client executable.
    Its Python listener verifies the Chapter 2 request `00 03 41 00 ff` and
    echoes one byte at a time, keeping the connection open. At 300 ms gaps
    the client must stay for all five sends, exit 0 and print `Echo matched`.
@@ -185,6 +213,7 @@ path with the deployed library beside it. No external service or credentials.
   done
   "${LYRIC:-lyric}" "$PWD/examples/messages.ly" --bind "$PWD/examples" net "$PWD/net" \
     --c-source "$PWD/native/socket.c" --c-source "$PWD/native/wait.c" -o "$d/messages"
+  python3 -B graders/earlier.py net/time.ly
   python3 -B graders/messages.py "$d/messages"
   python3 -B graders/deadline.py "$d/client"
   python3 -B graders/client.py "$d/client"
